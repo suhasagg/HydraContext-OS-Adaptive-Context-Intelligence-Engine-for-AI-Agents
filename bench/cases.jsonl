@@ -1,0 +1,2 @@
+{"id":"cache","root":1000000,"question":"Which cache is used and what contradicts it?","expected_ids":[1000001,1000003]}
+{"id":"graph","root":1000000,"question":"Which graph database powers knowledge retrieval?","expected_ids":[1000002]}

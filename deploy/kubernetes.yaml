@@ -1,0 +1,70 @@
+# Single replica: SQLite policy state uses one writer deployment.
+# Supply Secret hydracontext-secrets and replace image / upstream settings.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hydracontext-state
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hydracontext
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: hydracontext}
+  template:
+    metadata:
+      labels: {app: hydracontext}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+      - name: context
+        image: hydracontext:local
+        envFrom:
+        - secretRef: {name: hydracontext-secrets}
+        env:
+        - {name: STATE_DB, value: "/state/context.db"}
+        - {name: AUTO_TUNE, value: "false"}
+        ports:
+        - {containerPort: 8080, name: http}
+        volumeMounts:
+        - {name: state, mountPath: /state}
+        - {name: tmp, mountPath: /tmp}
+        readinessProbe:
+          httpGet: {path: /readyz, port: http}
+        livenessProbe:
+          httpGet: {path: /healthz, port: http}
+        resources:
+          requests: {cpu: 100m, memory: 256Mi}
+          limits: {cpu: "2", memory: 1Gi}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities: {drop: ["ALL"]}
+      volumes:
+      - name: state
+        persistentVolumeClaim: {claimName: hydracontext-state}
+      - name: tmp
+        emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: hydracontext
+spec:
+  selector: {app: hydracontext}
+  ports:
+  - {port: 8080, targetPort: http}
